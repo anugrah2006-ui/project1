@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Micro-Climate Map (MVP)</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <style>
+        html,body,#map { height: 100%; margin: 0; padding: 0; }
+        #sidebar { position: absolute; top: 10px; right: 10px; z-index: 1000; background: rgba(255,255,255,0.95); padding: 10px; border-radius: 8px; width: 300px; max-height: 80vh; overflow:auto;}
+        .cam-thumb { width: 100%; height: auto; border-radius:4px; margin: 5px 0; }
+        #refreshBtn { padding: 8px 16px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; width: 100%; margin: 10px 0; }
+        #refreshBtn:hover { background: #45a049; }
+        #analysis { background: #f5f5f5; padding: 10px; border-radius: 4px; margin: 10px 0; font-size: 12px; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div id="sidebar">
+        <h3>Micro-Climate MVP</h3>
+        <button id="refreshBtn">Refresh Now</button>
+        <div id="analysis">Loading...</div>
+        <div id="cameras"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const map = L.map('map').setView([19.075989,72.877392], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution: '© OSM' }).addTo(map);
+
+        async function refresh() {
+            document.getElementById('analysis').innerText = "Loading...";
+            try {
+                const res = await fetch('/api/state');
+                const data = await res.json();
+                
+                if (data.last_analysis && data.last_analysis.resp) {
+                    document.getElementById('analysis').innerText = JSON.stringify(data.last_analysis.resp, null, 2);
+                } else {
+                    document.getElementById('analysis').innerText = "No analysis available yet";
+                }
+
+                const camsDiv = document.getElementById('cameras');
+                camsDiv.innerHTML = '';
+                const cams = data.last_cameras || {};
+                
+                if (Object.keys(cams).length === 0) {
+                    camsDiv.innerHTML = '<p>No camera data available</p>';
+                } else {
+                    for (const [url, info] of Object.entries(cams)) {
+                        const d = document.createElement('div');
+                        d.style.marginBottom = '10px';
+                        d.innerHTML = `<div><strong>${url}</strong></div>
+                                     <img class="cam-thumb" src="${info.thumbnail}" alt="thumb"/>
+                                     <div>Cloud: ${info.cloud_fraction.toFixed(2)} | Rain: ${info.rain_score.toFixed(4)}</div>`;
+                        camsDiv.appendChild(d);
+                    }
+                }
+            } catch (e) {
+                console.error('Refresh error:', e);
+                document.getElementById('analysis').innerText = "Error loading data";
+            }
+        }
+
+        document.getElementById('refreshBtn').onclick = async () => {
+            document.getElementById('analysis').innerText = "Requesting immediate analysis...";
+            try {
+                await fetch('/api/analyze_now', { method: 'POST' });
+                setTimeout(refresh, 1000);
+            } catch (e) {
+                console.error('Analysis error:', e);
+                document.getElementById('analysis').innerText = "Error during analysis";
+            }
+        };
+
+        refresh();
+        setInterval(refresh, 30000);
+    </script>
+</body>
+</html>
